@@ -633,6 +633,36 @@ pub enum ClockView {
     Time(u8, u8),
     /// Номер главы и общее число глав (`2-16` на 7-сегм. дисплее, `2/16` на матрице Станции 3).
     Chapter { current: u32, total: u32 },
+    /// Произвольный короткий текст от плагина (до 4 знакомест; длиннее — бегущей строкой на Миди/Мини 3).
+    Text([[bool; 7]; 4]),
+}
+
+/// 7-сегментная маска произвольного короткого текста (до 4 знакомест) для экрана часов.
+pub fn text_digits_mask(text: &str) -> Option<[[bool; 7]; 4]> {
+    let mut glyphs = Vec::new();
+    for c in text.trim().chars().take(16).flat_map(char::to_lowercase) {
+        for &g in title_glyph(c) {
+            if !g.is_empty() || glyphs.last().is_some_and(|s| *s != "") {
+                glyphs.push(g);
+            }
+        }
+        if glyphs.len() >= 4 {
+            break;
+        }
+    }
+    if glyphs.last() == Some(&"") {
+        glyphs.pop();
+    }
+    if glyphs.is_empty() {
+        return None;
+    }
+    let mut mask = [[false; 7]; 4];
+    for (digit, g) in glyphs.into_iter().take(4).enumerate() {
+        for b in g.bytes() {
+            mask[digit][(b - b'a') as usize] = true;
+        }
+    }
+    Some(mask)
 }
 
 /// Прошедшее время на 4-разрядном дисплее: до часа — `ММ:СС`, от часа — `ЧЧ:ММ`.
@@ -793,6 +823,21 @@ pub fn progress_frame(
             }
             if let Some(d) = dot { frame[d] = level; }
         }
+        ClockView::Text(mask) => {
+            if let Some((title, now)) = scroll {
+                let mut f = title.frame(now, level);
+                if let Some(d) = dot { f[d] = level; }
+                return f;
+            }
+            for (digit, segs) in mask.iter().enumerate() {
+                for (i, &lit) in segs.iter().enumerate() {
+                    if lit {
+                        frame[digit * 7 + i] = level;
+                    }
+                }
+            }
+            if let Some(d) = dot { frame[d] = level; }
+        }
     }
     frame
 }
@@ -813,6 +858,7 @@ fn progress_digits_and_chapter_alternation_work_for_books_and_tracks() {
         total_dur: Some(36000.0),
         chapter: Some(2),
         chapters: Some(16),
+        ..Default::default()
     };
     // Первые 5,5 с — время, дальше 2,5 с — номер главы.
     assert_eq!(
@@ -842,7 +888,7 @@ fn progress_digits_and_chapter_alternation_work_for_books_and_tracks() {
 
     // Обычный трек без total_pos/total_dur в режиме TotalRemaining откатывается на остаток трека.
     let track = crate::music::PlaybackProgress {
-        pos: 30.0, dur: 180.0, total_pos: None, total_dur: None, chapter: None, chapters: None,
+        pos: 30.0, dur: 180.0, ..Default::default()
     };
     assert_eq!(
         progress_view(MusicDisplayStyle::TotalRemaining, &track, true, Duration::from_secs(6)),
@@ -850,7 +896,7 @@ fn progress_digits_and_chapter_alternation_work_for_books_and_tracks() {
     );
     // Прямой эфир без длительности: для Remaining возвращаем None (остаются часы).
     let stream = crate::music::PlaybackProgress {
-        pos: 42.0, dur: 0.0, total_pos: None, total_dur: None, chapter: None, chapters: None,
+        pos: 42.0, dur: 0.0, ..Default::default()
     };
     assert_eq!(progress_view(MusicDisplayStyle::Remaining, &stream, true, Duration::ZERO), None);
     assert_eq!(progress_view(MusicDisplayStyle::Elapsed, &stream, true, Duration::ZERO), Some(ClockView::Time(0, 42)));
@@ -875,6 +921,15 @@ fn progress_digits_and_chapter_alternation_work_for_books_and_tracks() {
     assert!(!sep);
     assert_eq!(mini2_small[0], [false; 7]);
     assert_eq!(mini2_small[2], [false, false, false, false, false, false, true]);
+
+    // Произвольный текст от плагина (`2-16` / `ch 5`): двоеточие выключено.
+    let custom_mask = text_digits_mask("ch 5").unwrap();
+    assert_eq!(custom_mask[0], [true, false, false, true, true, true, false]); // 'c'
+    assert_eq!(custom_mask[2], [false; 7]); // пробел
+    let custom_frame = progress_frame(ClockView::Text(custom_mask), 60, None, false, None);
+    assert_eq!(custom_frame[36], 0);
+    assert_eq!(custom_frame[41], 0);
+    assert!(custom_frame[21..28].iter().any(|&v| v == 60));
 }
 
 /// Соседние столбики не бывают одинаковыми: если два рядом почти равны, тот, что тише,
