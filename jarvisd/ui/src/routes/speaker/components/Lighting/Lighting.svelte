@@ -34,7 +34,6 @@
     ["remaining", "До конца трека"],
   ];
   const progressStyles = new Set(["elapsed", "remaining"]);
-  const normalizeMusicDisplay = (v) => v === "total_elapsed" ? "elapsed" : v === "total_remaining" ? "remaining" : v;
   const eyeStyles = [
     ["small", "Человечек с ручками"],
     ["big", "Большие глаза"],
@@ -68,8 +67,7 @@
   let musicColor = $state(led.music_color || "#8d5cff");
   let musicBrightness = $state(led.music_brightness || 100);
   let ringBrightness = $state(led.brightness || 45);
-  const rawMusicDisplay = normalizeMusicDisplay(led.music_display);
-  let musicDisplay = $state(displayStyles.some(([id]) => id === rawMusicDisplay) ? rawMusicDisplay : "bars");
+  let musicDisplay = $state(displayStyles.some(([id]) => id === led.music_display) ? led.music_display : "bars");
   let clockMusicDisplay = $derived(progressStyles.has(musicDisplay) ? musicDisplay : "off");
   let alicePreset = $state(led.alice_preset || "ball");
   let eyes = $state(led.eyes !== false);

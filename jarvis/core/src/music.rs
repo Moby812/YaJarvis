@@ -17,6 +17,45 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Режим экрана часов во время воспроизведения (глобальный или запрошенный плагином).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginDisplayMode {
+    #[default]
+    Bars,
+    Title,
+    Eyes,
+    /// Прошло от начала трека или главы (`ММ:СС`, от часа — `Ч:ММ`).
+    Elapsed,
+    /// Осталось до конца трека или главы (`ММ:СС`, от часа — `Ч:ММ`).
+    Remaining,
+    /// Прошло с начала книги (если переданы `total_pos`/`total_dur`, иначе как `Elapsed`).
+    TotalElapsed,
+    /// Осталось до конца книги (если переданы `total_pos`/`total_dur`, иначе как `Remaining`).
+    TotalRemaining,
+    /// Показать обычные часы.
+    Off,
+}
+
+impl PluginDisplayMode {
+    pub fn is_progress(self) -> bool {
+        matches!(self, Self::Elapsed | Self::Remaining | Self::TotalElapsed | Self::TotalRemaining)
+    }
+}
+
+impl From<crate::settings::MusicDisplayStyle> for PluginDisplayMode {
+    fn from(style: crate::settings::MusicDisplayStyle) -> Self {
+        match style {
+            crate::settings::MusicDisplayStyle::Bars => Self::Bars,
+            crate::settings::MusicDisplayStyle::Title => Self::Title,
+            crate::settings::MusicDisplayStyle::Eyes => Self::Eyes,
+            crate::settings::MusicDisplayStyle::Elapsed => Self::Elapsed,
+            crate::settings::MusicDisplayStyle::Remaining => Self::Remaining,
+            crate::settings::MusicDisplayStyle::Off => Self::Off,
+        }
+    }
+}
+
 /// Пожелание музыкального плагина, что показывать на экране часов во время его воспроизведения.
 /// Если не задано (`None`), используется общая настройка колонки (`led.music_display`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,7 +64,7 @@ pub struct RemoteDisplay {
     /// Переопределение режима экрана (`elapsed`, `remaining`, `total_elapsed`, `total_remaining`,
     /// `bars`, `eyes`, `title`, `off`). `None` — использовать настройку колонки.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub mode: Option<crate::settings::MusicDisplayStyle>,
+    pub mode: Option<PluginDisplayMode>,
     /// Чередовать время с номером главы (`chapter` / `chapters`), если они переданы.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chapter: Option<bool>,
@@ -71,7 +110,7 @@ pub struct PlaybackProgress {
     pub total_dur: Option<f64>,
     pub chapter: Option<u32>,
     pub chapters: Option<u32>,
-    pub style_override: Option<crate::settings::MusicDisplayStyle>,
+    pub style_override: Option<PluginDisplayMode>,
     pub show_chapter: Option<bool>,
     pub text: Option<String>,
 }
@@ -4621,8 +4660,8 @@ mod tests {
         assert_eq!(b.total_dur, Some(36000.0));
         assert_eq!(b.chapter, Some(2));
         assert_eq!(b.chapters, Some(16));
-        assert_eq!(b.style_override, Some(crate::settings::MusicDisplayStyle::TotalRemaining));
+        assert_eq!(b.style_override, Some(PluginDisplayMode::TotalRemaining));
         assert_eq!(b.show_chapter, Some(false));
-        assert_eq!(m.playing_display().and_then(|d| d.mode), Some(crate::settings::MusicDisplayStyle::TotalRemaining));
+        assert_eq!(m.playing_display().and_then(|d| d.mode), Some(PluginDisplayMode::TotalRemaining));
     }
 }

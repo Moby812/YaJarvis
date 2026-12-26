@@ -28,7 +28,7 @@ fn expand(palette: &[Rgb], count: usize) -> ([Rgb; 3], usize) {
 
 fn look(
     settings: &LedSettings,
-    display: crate::settings::MusicDisplayStyle,
+    display: crate::music::PluginDisplayMode,
     ring: bool,
     colors: [Rgb; 3],
     count: usize,
@@ -78,18 +78,18 @@ pub async fn follow(music: Arc<Music>, store: Store, host: Arc<Host>, proxy: Arc
         let effective_display = plugin_display
             .as_ref()
             .and_then(|d| d.mode)
-            .unwrap_or(settings.music_display);
+            .unwrap_or_else(|| settings.music_display.into());
         let progress_mode = custom_text || effective_display.is_progress();
         let midi_display_style = if custom_text && !effective_display.is_progress() {
-            crate::settings::MusicDisplayStyle::Elapsed
+            crate::music::PluginDisplayMode::Elapsed
         } else {
             effective_display
         };
         let display_active = playing_now
             && (!hers || own_display)
-            && ((leds.display_available() && (effective_display != crate::settings::MusicDisplayStyle::Off || custom_text))
+            && ((leds.display_available() && (effective_display != crate::music::PluginDisplayMode::Off || custom_text))
                 || (has_clock && progress_mode));
-        let title = if display_active && !custom_text && effective_display == crate::settings::MusicDisplayStyle::Title {
+        let title = if display_active && !custom_text && effective_display == crate::music::PluginDisplayMode::Title {
             music.playing_title()
         } else {
             String::new()
@@ -382,16 +382,16 @@ mod tests {
             let mut s = LedSettings { music: true, music_color: "#ff8800".into(), music_mode: mode, ..Default::default() };
             let n = mode.cover_count().unwrap();
             let (colors, used) = expand(&[], n);
-            let fallback = look(&s, s.music_display, true, colors, used);
+            let fallback = look(&s, s.music_display.into(), true, colors, used);
             assert!(fallback.ring_enabled);
             assert_eq!(fallback.count, 0);
             assert_eq!(fallback.colors, [[1.0, 136.0/255.0, 0.0]; 3]);
             let (colors, used) = expand(&[[0., 1., 0.]], n);
-            let art = look(&s, s.music_display, true, colors, used);
+            let art = look(&s, s.music_display.into(), true, colors, used);
             assert_eq!(art.count, 1);
             assert_eq!(art.colors, [[0., 1., 0.]; 3]);
             s.music = false;
-            assert!(!look(&s, s.music_display, true, colors, 0).ring_enabled);
+            assert!(!look(&s, s.music_display.into(), true, colors, 0).ring_enabled);
         }
     }
 
@@ -443,7 +443,7 @@ mod tests {
             let n = mode.cover_count().unwrap();
             let (colors, used) = expand(&palette, n);
             let settings = LedSettings { music_mode: mode, ..Default::default() };
-            let frame = look(&settings, settings.music_display, true, colors, used);
+            let frame = look(&settings, settings.music_display.into(), true, colors, used);
             assert_eq!(frame.mode, mode);
             for (i, pos) in [0.0, 0.5, 1.0].into_iter().enumerate() {
                 assert_eq!(frame.cover_color(pos), palette[i.min(n - 1)]);
